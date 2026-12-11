@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>スタッフ タイムカード</title>
+<style>
+:root{
+  --bg:#f2f6f7; --card:#fff; --ink:#1d2b30; --sub:#5f7279; --line:#dbe4e7;
+  --main:#1b8a8f; --main-d:#126a6e; --in:#1f9d55; --out:#e0782a; --err:#d64545; --warn:#c98a00;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif;font-size:15px;line-height:1.5}
+header{background:#fff;border-bottom:1px solid var(--line);padding:10px 22px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;color:var(--main-d)}
+#clock{margin-left:auto;font-variant-numeric:tabular-nums;font-size:16px;color:var(--sub)}
+nav{display:flex;gap:6px;flex-wrap:wrap;width:100%}
+nav button{border:0;background:transparent;padding:8px 16px;border-radius:8px;font-size:15px;cursor:pointer;color:var(--sub);font-family:inherit}
+nav button.active{background:var(--main);color:#fff;font-weight:600}
+nav button:hover:not(.active){background:#e6eff1}
+#modelBar{padding:8px 22px;font-size:13px;background:#fff7e0;color:#7a5a00;border-bottom:1px solid #f0e0a8;display:none}
+#modelBar.err{background:#fde8e8;color:#8f2525;border-color:#f3c3c3}
+#modelBar button{margin-left:10px}
+main{max-width:1180px;margin:0 auto;padding:20px}
+section{display:none}
+section.active{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:18px}
+.card h2,.card h3{margin:0 0 10px;font-size:16px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px}
+@media(max-width:860px){.grid2{grid-template-columns:1fr}}
+.camwrap{position:relative;background:#0e1a1d;border-radius:12px;overflow:hidden;aspect-ratio:4/3;width:100%}
+.camwrap video,.camwrap canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;transform:scaleX(-1)}
+.banner{position:absolute;left:0;right:0;bottom:0;padding:14px 18px;color:#fff;text-align:center;display:none;z-index:3}
+.banner .big{font-size:30px;font-weight:700}
+.banner .small{font-size:16px;opacity:.95}
+.banner.in{background:rgba(31,157,85,.93)}
+.banner.out{background:rgba(224,120,42,.94)}
+.banner.info{background:rgba(60,90,100,.93)}
+.status{margin-top:10px;padding:10px 14px;border-radius:8px;background:#eaf3f4;color:var(--main-d);font-weight:600;min-height:44px}
+.status.warn{background:#fff3d6;color:#7a5a00}
+.status.err{background:#fde8e8;color:#8f2525}
+.status.ok{background:#e1f5e9;color:#17703f}
+label{display:block;font-size:13px;color:var(--sub);margin:8px 0 3px}
+input[type=text],input[type=month],input[type=number],input[type=datetime-local],select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:15px;font-family:inherit;background:#fff;min-width:0}
+input[type=text]{width:100%}
+button.btn{background:var(--main);color:#fff;border:0;border-radius:8px;padding:9px 16px;font-size:15px;cursor:pointer;font-family:inherit}
+button.btn:hover{background:var(--main-d)}
+button.btn:disabled{background:#a9bcc0;cursor:not-allowed}
+button.btn.sub{background:#e6eff1;color:var(--ink)}
+button.btn.sub:hover{background:#d6e4e7}
+button.btn.danger{background:#fff;color:var(--err);border:1px solid #efc2c2}
+button.btn.danger:hover{background:#fde8e8}
+button.btn.sm{padding:4px 10px;font-size:13px}
+.row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+ul.plain{list-style:none;margin:0;padding:0}
+ul.plain li{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line)}
+ul.plain li:last-child{border-bottom:0}
+.grow{flex:1;min-width:0}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600}
+.pill.none{background:#edf1f2;color:var(--sub)}
+.pill.in{background:#e1f5e9;color:#17703f}
+.pill.out{background:#fdeadb;color:#a8530f}
+.dots{display:flex;gap:8px;margin:10px 0}
+.dots span{width:14px;height:14px;border-radius:50%;background:#d5e0e3}
+.dots span.on{background:var(--in)}
+.prompt{font-size:18px;font-weight:700;color:var(--main-d);min-height:28px}
+table.t{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+table.t th,table.t td{border:1px solid var(--line);padding:4px 8px;text-align:center}
+table.t th{background:#eaf3f4}
+table.t td.l{text-align:left}
+table.t tr.sat td{background:#eef5ff}
+table.t tr.sun td{background:#fff0f0}
+table.t tr.tot td{background:#f5f8f9;font-weight:700}
+.muted{color:var(--sub);font-size:13px}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#22343a;color:#fff;padding:10px 20px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:50;max-width:90vw}
+.toast.show{opacity:1}
+.sheetTitle{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<header>
+  <h1>🦷 スタッフ タイムカード</h1>
+  <div id="clock"></div>
+  <nav id="nav">
+    <button data-tab="punch">打刻</button>
+    <button data-tab="register">スタッフ登録</button>
+    <button data-tab="report">月次の勤務表 / PDF</button>
+    <button data-tab="records">記録の確認・修正</button>
+    <button data-tab="settings">設定・バックアップ</button>
+  </nav>
+</header>
+<div id="modelBar"></div>
+
+<main>
+<!-- 打刻 -->
+<section id="tab-punch">
+  <div class="grid2">
+    <div>
+      <div class="camwrap" id="pwrap">
+        <video id="pv" autoplay muted playsinline></video>
+        <canvas id="pc"></canvas>
+        <div class="banner" id="banner"><div class="big" id="bnTitle"></div><div class="small" id="bnSub"></div></div>
+      </div>
+      <div class="status" id="punchStatus">準備中…</div>
+    </div>
+    <div class="card">
+      <h3>本日の状況</h3>
+      <ul class="plain" id="todayList"></ul>
+      <p class="muted">カメラに顔を向けるだけで、本人を見分けて自動で記録します。1回目が「出勤」、次が「退勤」です（その日の最後の記録の逆が記録されます）。</p>
+    </div>
+  </div>
+</section>
+
+<!-- 登録 -->
+<section id="tab-register">
+  <div class="grid2">
+    <div>
+      <div class="card">
+        <h2 id="regTitle">① 名前を入力 → ② 顔を撮影</h2>
+        <label for="regName">スタッフの名前</label>
+        <input type="text" id="regName" placeholder="例：山田 花子" maxlength="30" autocomplete="off">
+        <div class="row" style="margin-top:12px">
+          <button class="btn" id="regStart">顔の撮影を始める</button>
+          <button class="btn sub" id="regCancel" style="display:none">撮り直しをやめる</button>
+        </div>
+        <div class="prompt" id="regPrompt" style="margin-top:12px"></div>
+        <div class="dots" id="regDots"></div>
+      </div>
+      <div class="camwrap" id="rwrap">
+        <video id="rv" autoplay muted playsinline></video>
+        <canvas id="rc"></canvas>
+      </div>
+      <div class="status" id="regStatus">準備中…</div>
+    </div>
+    <div class="card">
+      <h3>登録済みスタッフ</h3>
+      <ul class="plain" id="staffList"></ul>
+      <p class="muted">保存するのは顔の特徴を表す数値（128個の数字）だけで、顔写真は保存しません。</p>
+    </div>
+  </div>
+</section>
+
+<!-- 月次 -->
+<section id="tab-report">
+  <div class="card">
+    <div class="row">
+      <div><label for="repMonth">月</label><input type="month" id="repMonth"></div>
+      <div><label for="repStaff">スタッフ</label><select id="repStaff"></select></div>
+      <button class="btn" id="repPdf">PDFを保存</button>
+    </div>
+    <p class="muted" style="margin-bottom:0">所定：9:00〜13:00 と 14:30〜18:30。18:30より後は残業。分未満は切り捨て。スタッフごとに1ページのPDFになります。</p>
+  </div>
+  <div id="repView"></div>
+</section>
+
+<!-- 記録 -->
+<section id="tab-records">
+  <div class="card">
+    <div class="row">
+      <div><label for="recMonth">月</label><input type="month" id="recMonth"></div>
+      <div><label for="recStaff">スタッフ</label><select id="recStaff"></select></div>
+    </div>
+    <div class="scroll" style="margin-top:12px"><table class="t" id="recTable"></table></div>
+  </div>
+  <div class="card">
+    <h3>記録を手で追加（打刻忘れ用）</h3>
+    <div class="row">
+      <div><label for="addStaff">スタッフ</label><select id="addStaff"></select></div>
+      <div><label for="addTime">日時</label><input type="datetime-local" id="addTime"></div>
+      <div><label for="addType">区分</label><select id="addType"><option value="in">出勤</option><option value="out">退勤</option></select></div>
+      <button class="btn" id="addBtn">追加</button>
+    </div>
+  </div>
+</section>
+
+<!-- 設定 -->
+<section id="tab-settings">
+  <div class="card">
+    <h3>設定</h3>
+    <div class="row">
+      <div><label for="setClinic">医院名（PDFに表示）</label><input type="text" id="setClinic" style="width:260px"></div>
+      <div><label for="setCool">同じ人の連続打刻を無視する時間（分）</label><input type="number" id="setCool" min="1" max="60" style="width:100px"></div>
+      <div><label for="setThr">顔の一致のきびしさ</label>
+        <select id="setThr"><option value="0.45">きびしい（他人を通しにくい）</option><option value="0.5">ふつう</option><option value="0.55">ゆるい（本人が通りやすい）</option></select></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>バックアップ</h3>
+    <p class="muted">記録はこのブラウザの中だけに保存されます。ブラウザの履歴・サイトデータを消すと消えるので、ときどきバックアップを書き出してください（顔の特徴データも含まれます。取り扱いに注意）。</p>
+    <div class="row">
+      <button class="btn" id="bkExport">バックアップを書き出す</button>
+      <button class="btn sub" id="bkImport">バックアップを読み込む</button>
+      <input type="file" id="bkFile" accept="application/json,.json" style="display:none">
+      <button class="btn danger" id="bkWipe">全データを削除</button>
+    </div>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===================== 基本ユーティリティ ===================== */
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2,'0');
+const dkey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const hm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const fmtMin = m => `${Math.floor(m/60)}:${pad(m%60)}`;
+const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DOW = ['日','月','火','水','木','金','土'];
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),3200); }
+
+/* ===================== 勤務ルール（仮の決まり） ===================== */
+const WIN = [[9*60,13*60],[14*60+30,18*60+30]];   // 所定の勤務時間
+const OT_START = 18*60+30;                         // これ以降は残業
+
+/* ===================== 保存（このブラウザ内のみ） ===================== */
+const LS_KEY = 'dentalTimecard.v1';
+let db;
+function loadDb(){
+  let j=null;
+  try{ j=JSON.parse(localStorage.getItem(LS_KEY)); }catch(e){}
+  db = Object.assign({staff:[],records:[],settings:{}}, j||{});
+  db.settings = Object.assign({clinic:'歯科医院',cooldown:3,threshold:0.5}, db.settings);
+}
+function saveDb(){
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(db)); }
+  catch(e){ toast('保存できませんでした：'+e.message); }
+}
+loadDb();
+
+/* ===================== 顔認識ライブラリの読み込み ===================== */
+const SOURCES = [
+  {script:'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js', models:'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/'},
+  {script:'https://unpkg.com/@vladmandic/face-api/dist/face-api.js', models:'https://unpkg.com/@vladmandic/face-api/model/'},
+  {script:'https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js', models:'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights/'}
+];
+let modelsPromise=null, loadedScript=null;
+function loadScript(src){
+  return new Promise((res,rej)=>{
+    const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>rej(new Error('読み込み失敗: '+src));
+    document.head.appendChild(s);
+  });
+}
+function modelBar(msg, isErr, retry){
+  const b=$('modelBar'); b.style.display = msg?'block':'none'; b.className = isErr?'err':''; b.textContent = msg||'';
+  if(retry){ const btn=document.createElement('button'); btn.className='btn sm'; btn.textContent='再試行'; btn.onclick=()=>{ initModels().then(()=>showTab(currentTab)).catch(()=>{}); }; b.appendChild(btn); }
+}
+function initModels(){
+  if(modelsPromise) return modelsPromise;
+  modelsPromise = (async()=>{
+    modelBar('顔認識ライブラリとモデルを読み込み中…（初回のみネットから取得します。顔や記録は送信されません）');
+    let lastErr;
+    for(const s of SOURCES){
+      try{
+        if(loadedScript!==s.script){ await loadScript(s.script); loadedScript=s.script; }
+        if(window.faceapi && faceapi.tf && faceapi.tf.ready) await faceapi.tf.ready();
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(s.models),
+          faceapi.nets.faceLandmark68Net.loadFromUri(s.models),
+          faceapi.nets.faceRecognitionNet.loadFromUri(s.models)
+        ]);
+        modelBar('');
+        return true;
+      }catch(e){ lastErr=e; console.warn(e); }
+    }
+    modelsPromise=null;
+    modelBar('顔認識モデルを読み込めませんでした。インターネット接続を確認してください。（初回のみ必要）', true, true);
+    throw lastErr||new Error('model load failed');
+  })();
+  return modelsPromise;
+}
+const detOpts = () => new faceapi.TinyFaceDetectorOptions({inputSize:320, scoreThreshold:0.5});
+
+/* ===================== カメラ ===================== */
+let stream=null;
+async function startCam(video, wrap){
+  stopCam();
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('このブラウザではカメラが使えません');
+  stream = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:'user'},audio:false});
+  video.srcObject = stream;
+  await video.play();
+  if(video.videoWidth) wrap.style.aspectRatio = `${video.videoWidth}/${video.videoHeight}`;
+}
+function stopCam(){
+  if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
+  ['pv','rv'].forEach(id=>{ $(id).srcObject=null; });
+}
+function camErrMsg(e){
+  if(e && (e.name==='NotAllowedError'||e.name==='SecurityError')) return 'カメラの使用が許可されていません。ブラウザの許可ダイアログで「許可」を選び、Macの「システム設定 → プライバシーとセキュリティ → カメラ」でもブラウザをオンにしてください。';
+  if(e && e.name==='NotFoundError') return 'カメラが見つかりません。';
+  return 'カメラを開始できません：'+(e&&e.message?e.message:e);
+}
+
+/* ===================== タブ ===================== */
+let currentTab='punch', loopToken=0;
+function showTab(name){
+  currentTab=name; loopToken++;
+  stopCam(); cap.active=false;
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('active', s.id==='tab-'+name));
+  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
+  if(name==='punch'){ renderToday(); startPunch(); }
+  if(name==='register'){ renderStaffList(); startReg(); }
+  if(name==='report'){ fillStaffSelects(); renderReport(); }
+  if(name==='records'){ fillStaffSelects(); renderRecords(); }
+  if(name==='settings'){ loadSettingsUi(); }
+}
+$('nav').addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) showTab(b.dataset.tab); });
+
+/* ===================== 時計 ===================== */
+function tickClock(){
+  const d=new Date();
+  $('clock').textContent=`${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日(${DOW[d.getDay()]}) ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+setInterval(tickClock,1000); tickClock();
+setInterval(()=>{ if(currentTab==='punch') renderToday(); },20000);
+
+/* ===================== 顔マッチャー ===================== */
+let matcher=null;
+function buildMatcher(){
+  const labeled = db.staff.filter(s=>s.descriptors&&s.descriptors.length)
+    .map(s=>new faceapi.LabeledFaceDescriptors(s.id, s.descriptors.map(a=>new Float32Array(a))));
+  matcher = labeled.length ? new faceapi.FaceMatcher(labeled, Number(db.settings.threshold)||0.5) : null;
+}
+function drawBox(g, box, color){
+  g.lineWidth=4; g.strokeStyle=color; g.strokeRect(box.x,box.y,box.width,box.height);
+}
+
+/* ===================== 打刻 ===================== */
+let streak={label:null,n:0}, unknownN=0, holdUntil=0;
+function setPunchStatus(msg,cls,force){
+  if(!force && Date.now()<holdUntil) return;
+  const s=$('punchStatus'); s.textContent=msg; s.className='status'+(cls?' '+cls:'');
+}
+function showBanner(title,sub,cls){
+  const b=$('banner'); $('bnTitle').textContent=title; $('bnSub').textContent=sub; b.className='banner '+cls; b.style.display='block';
+  holdUntil=Date.now()+4000;
+  clearTimeout(showBanner._t); showBanner._t=setTimeout(()=>{ b.style.display='none'; },4000);
+}
+let actx=null;
+function beep(type){
+  try{
+    actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.connect(g); g.connect(actx.destination);
+    o.frequency.value = type==='in'?880:620; g.gain.value=0.12;
+    o.start(); o.stop(actx.currentTime+0.2);
+  }catch(e){}
+}
+async function startPunch(){
+  const token=loopToken;
+  $('banner').style.display='none'; holdUntil=0;
+  if(!db.staff.length){ setPunchStatus('スタッフが未登録です。「スタッフ登録」から名前と顔を登録してください。','warn',true); return; }
+  setPunchStatus('顔認識の準備中…',null,true);
+  try{ await initModels(); }catch(e){ setPunchStatus('顔認識モデルを読み込めません。','err',true); return; }
+  if(token!==loopToken) return;
+  try{ await startCam($('pv'),$('pwrap')); }catch(e){ if(token===loopToken) setPunchStatus(camErrMsg(e),'err',true); return; }
+  if(token!==loopToken){ stopCam(); return; }
+  buildMatcher(); streak={label:null,n:0}; unknownN=0;
+  setPunchStatus('カメラに顔を向けてください',null,true);
+  punchTick(token);
+}
+async function punchTick(token){
+  if(token!==loopToken) return;
+  const v=$('pv'), cv=$('pc');
+  try{
+    if(v.readyState>=2 && v.videoWidth){
+      const dets = await faceapi.detectAllFaces(v,detOpts()).withFaceLandmarks().withFaceDescriptors();
+      if(token!==loopToken) return;
+      cv.width=v.videoWidth; cv.height=v.videoHeight;
+      const g=cv.getContext('2d'); g.clearRect(0,0,cv.width,cv.height);
+      handleDets(dets,g,v);
+    }
+  }catch(e){ console.warn(e); }
+  setTimeout(()=>punchTick(token),120);
+}
+function handleDets(dets,g,v){
+  if(!dets.length){ streak={label:null,n:0}; unknownN=0; setPunchStatus('カメラに顔を向けてください'); return; }
+  dets.sort((a,b)=>b.detection.box.width-a.detection.box.width);
+  const d=dets[0], box=d.detection.box;
+  if(box.width/v.videoWidth<0.16){ drawBox(g,box,'#999'); streak={label:null,n:0}; setPunchStatus('もう少しカメラに近づいてください','warn'); return; }
+  if(!matcher){ return; }
+  const m=matcher.findBestMatch(d.descriptor);
+  if(m.label==='unknown'){
+    drawBox(g,box,'#d64545'); streak={label:null,n:0}; unknownN++;
+    if(unknownN>=4) setPunchStatus('登録されていない顔です','err');
+    return;
+  }
+  unknownN=0; drawBox(g,box,'#1f9d55');
+  if(streak.label===m.label) streak.n++; else streak={label:m.label,n:1};
+  const st=db.staff.find(s=>s.id===m.label);
+  if(st) setPunchStatus(`${st.name}さん を確認しています…`,'ok');
+  if(streak.n>=3){ tryPunch(m.label); streak={label:null,n:0}; }
+}
+function tryPunch(staffId){
+  const st=db.staff.find(s=>s.id===staffId); if(!st) return;
+  const now=Date.now();
+  const mine=db.records.filter(r=>r.staffId===staffId).sort((a,b)=>a.ts-b.ts);
+  const last=mine[mine.length-1];
+  const cool=(Number(db.settings.cooldown)||3)*60000;
+  if(last && now-last.ts>=0 && now-last.ts<cool){
+    showBanner(`${st.name}さん`,`${last.type==='in'?'出勤':'退勤'}は ${hm(new Date(last.ts))} に記録済みです`,'info');
+    return;
+  }
+  const tk=dkey(new Date(now));
+  const today=mine.filter(r=>dkey(new Date(r.ts))===tk);
+  const type=(today.length && today[today.length-1].type==='in')?'out':'in';
+  db.records.push({id:uid(),staffId,ts:now,type});
+  saveDb(); beep(type);
+  showBanner(`${st.name}さん　${type==='in'?'出勤':'退勤'}`, `${hm(new Date(now))}　${type==='in'?'おはようございます':'お疲れさまでした'}`, type);
+  renderToday();
+}
+function renderToday(){
+  const tk=dkey(new Date());
+  const ul=$('todayList');
+  if(!db.staff.length){ ul.innerHTML='<li class="muted">スタッフが登録されていません</li>'; return; }
+  ul.innerHTML=db.staff.map(s=>{
+    const rs=db.records.filter(r=>r.staffId===s.id && dkey(new Date(r.ts))===tk).sort((a,b)=>a.ts-b.ts);
+    let pill='<span class="pill none">未出勤</span>', t='';
+    if(rs.length){ const l=rs[rs.length-1];
+      if(l.type==='in'){ pill='<span class="pill in">出勤中</span>'; t=hm(new Date(l.ts))+' 〜'; }
+      else { pill='<span class="pill out">退勤済</span>'; t=hm(new Date(l.ts)); } }
+    return `<li><span class="grow">${esc(s.name)}</span><span class="muted">${t}</span>${pill}</li>`;
+  }).join('');
+}
+
+/* ===================== スタッフ登録 ===================== */
+const PROMPTS=['正面を向いてください','少し右を向いてください','少し左を向いてください','少し上を向いてください','笑顔で正面を向いてください'];
+const cap={active:false,samples:[],last:0};
+let regTarget=null;
+function setRegStatus(msg,cls){ const s=$('regStatus'); s.textContent=msg; s.className='status'+(cls?' '+cls:''); }
+function renderDots(){
+  $('regDots').innerHTML=PROMPTS.map((_,i)=>`<span class="${i<cap.samples.length?'on':''}"></span>`).join('');
+}
+async function startReg(){
+  const token=loopToken;
+  renderDots(); $('regPrompt').textContent='';
+  setRegStatus('顔認識の準備中…');
+  try{ await initModels(); }catch(e){ setRegStatus('顔認識モデルを読み込めません。','err'); return; }
+  if(token!==loopToken) return;
+  try{ await startCam($('rv'),$('rwrap')); }catch(e){ if(token===loopToken) setRegStatus(camErrMsg(e),'err'); return; }
+  if(token!==loopToken){ stopCam(); return; }
+  setRegStatus('名前を入力して「顔の撮影を始める」を押してください');
+  regTick(token);
+}
+async function regTick(token){
+  if(token!==loopToken) return;
+  const v=$('rv'), cv=$('rc');
+  try{
+    if(v.readyState>=2 && v.videoWidth){
+      let dets = cap.active
+        ? await faceapi.detectAllFaces(v,detOpts()).withFaceLandmarks().withFaceDescriptors()
+        : await faceapi.detectAllFaces(v,detOpts());
+      if(token!==loopToken) return;
+      cv.width=v.videoWidth; cv.height=v.videoHeight;
+      const g=cv.getContext('2d'); g.clearRect(0,0,cv.width,cv.height);
+      let ok=false, msg='';
+      if(dets.length===0) msg='顔が見つかりません';
+      else if(dets.length>1){ msg='写っているのは1人だけにしてください'; }
+      else{
+        const det=dets[0].detection||dets[0];
+        if(det.box.width/v.videoWidth<0.2){ msg='もう少しカメラに近づいてください'; drawBox(g,det.box,'#999'); }
+        else if(det.score<0.6){ msg='顔がはっきり見えません。明るい場所で正面を向いてください'; drawBox(g,det.box,'#c98a00'); }
+        else{ ok=true; drawBox(g,det.box,'#1f9d55'); }
+      }
+      if(cap.active){
+        if(ok){
+          setRegStatus('撮影中… そのまま指示の向きでお待ちください','ok');
+          if(Date.now()-cap.last>1300){
+            cap.samples.push(Array.from(dets[0].descriptor)); cap.last=Date.now();
+            renderDots(); beep('in');
+            if(cap.samples.length>=PROMPTS.length){ cap.active=false; $('regPrompt').textContent=''; finishReg(); }
+            else $('regPrompt').textContent=PROMPTS[cap.samples.length];
+          }
+        } else setRegStatus(msg,'warn');
+      } else {
+        setRegStatus(ok?'顔をとらえています。撮影を始められます':msg, ok?'ok':'warn');
+      }
+    }
+  }catch(e){ console.warn(e); }
+  setTimeout(()=>regTick(token),140);
+}
+function minDist(A,B){
+  let m=9;
+  for(const a of A) for(const b of B){ m=Math.min(m, faceapi.euclideanDistance(new Float32Array(a),new Float32Array(b))); }
+  return m;
+}
+function finishReg(){
+  const S=cap.samples;
+  for(let i=1;i<S.length;i++){
+    if(faceapi.euclideanDistance(new Float32Array(S[0]),new Float32Array(S[i]))>0.6){
+      setRegStatus('撮影中に別の顔が混ざったようです。もう一度やり直してください','err'); resetRegUi(); return;
+    }
+  }
+  for(const o of db.staff){
+    if(o.id===regTarget) continue;
+    if(minDist(S,o.descriptors)<0.45){
+      setRegStatus(`この顔は「${o.name}」さんとして登録済みのようです。登録を中止しました`,'err'); resetRegUi(); return;
+    }
+  }
+  if(regTarget){
+    const st=db.staff.find(s=>s.id===regTarget); st.descriptors=S; toast(`${st.name}さんの顔を撮り直しました`);
+  } else {
+    db.staff.push({id:uid(),name:$('regName').value.trim(),descriptors:S,createdAt:Date.now()});
+    toast('登録しました。「打刻」タブで使えます');
+  }
+  saveDb(); resetRegUi(true); renderStaffList();
+  setRegStatus('登録しました。続けて別のスタッフを登録できます','ok');
+}
+function resetRegUi(clearName){
+  cap.active=false; cap.samples=[]; renderDots(); $('regPrompt').textContent='';
+  $('regStart').disabled=false;
+  if(clearName){ regTarget=null; $('regName').value=''; $('regName').disabled=false; $('regCancel').style.display='none'; $('regTitle').textContent='① 名前を入力 → ② 顔を撮影'; }
+}
+$('regStart').onclick=()=>{
+  const name=$('regName').value.trim();
+  if(!name){ toast('名前を入力してください'); $('regName').focus(); return; }
+  if(!regTarget && db.staff.some(s=>s.name===name)){ toast('同じ名前のスタッフがすでにいます。区別できる名前にしてください'); return; }
+  if(!stream){ toast('カメラが使えるようになるまでお待ちください'); return; }
+  cap.active=true; cap.samples=[]; cap.last=Date.now()+500; renderDots();
+  $('regPrompt').textContent=PROMPTS[0]; $('regStart').disabled=true;
+};
+$('regCancel').onclick=()=>resetRegUi(true);
+function renderStaffList(){
+  const ul=$('staffList');
+  if(!db.staff.length){ ul.innerHTML='<li class="muted">まだ誰も登録されていません</li>'; return; }
+  ul.innerHTML=db.staff.map(s=>`<li><span class="grow"><b>${esc(s.name)}</b><br><span class="muted">登録 ${dkey(new Date(s.createdAt))}</span></span>
+    <button class="btn sub sm" data-act="retake" data-id="${s.id}">顔を撮り直す</button>
+    <button class="btn danger sm" data-act="del" data-id="${s.id}">削除</button></li>`).join('');
+}
+$('staffList').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  const st=db.staff.find(s=>s.id===b.dataset.id); if(!st) return;
+  if(b.dataset.act==='del'){
+    if(!confirm(`「${st.name}」さんを削除します。この人の打刻記録もすべて消えます。よろしいですか？\n（先にバックアップの書き出しをおすすめします）`)) return;
+    db.staff=db.staff.filter(s=>s.id!==st.id); db.records=db.records.filter(r=>r.staffId!==st.id);
+    saveDb(); renderStaffList(); toast('削除しました');
+  } else {
+    regTarget=st.id; $('regName').value=st.name; $('regName').disabled=true;
+    $('regCancel').style.display=''; $('regTitle').textContent=`「${st.name}」さんの顔を撮り直し`;
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+});
+
+/* ===================== 勤務計算 ===================== */
+function dayCalc(list){
+  const toMin=ts=>{ const d=new Date(ts); return d.getHours()*60+d.getMinutes(); };
+  let open=null; const pairs=[]; const notes=[];
+  for(const r of list){
+    if(r.type==='in'){ if(open===null) open=r; else notes.push('出勤が重複'); }
+    else { if(open){ pairs.push([toMin(open.ts),toMin(r.ts)]); open=null; } else notes.push('出勤なしの退勤'); }
+  }
+  if(open) notes.push('退勤未打刻');
+  let reg=0, ot=0;
+  for(const [a,b] of pairs){
+    for(const [s,e] of WIN) reg+=Math.max(0,Math.min(b,e)-Math.max(a,s));
+    ot+=Math.max(0,b-Math.max(a,OT_START));
+  }
+  const ins=list.filter(r=>r.type==='in'), outs=list.filter(r=>r.type==='out');
+  return {reg,ot,
+    firstIn: ins.length?hm(new Date(ins[0].ts)):'',
+    lastOut: outs.length?hm(new Date(outs[outs.length-1].ts)):'',
+    notes, count:list.length, manual:list.some(r=>r.manual)};
+}
+function monthData(staffId,ym){
+  const [Y,M]=ym.split('-').map(Number);
+  const n=new Date(Y,M,0).getDate(); const by={};
+  db.records.forEach(r=>{
+    if(r.staffId!==staffId) return;
+    const d=new Date(r.ts);
+    if(d.getFullYear()===Y && d.getMonth()+1===M){ (by[d.getDate()]=by[d.getDate()]||[]).push(r); }
+  });
+  const rows=[]; let days=0, reg=0, ot=0;
+  for(let day=1;day<=n;day++){
+    const list=(by[day]||[]).sort((a,b)=>a.ts-b.ts);
+    const c=dayCalc(list);
+    const notes=c.notes.slice(); if(c.manual) notes.push('手入力あり');
+    rows.push({day,dow:new Date(Y,M-1,day).getDay(),...c,notes});
+    if(c.count){ days++; reg+=c.reg; ot+=c.ot; }
+  }
+  return {Y,M,rows,tot:{days,reg,ot}};
+}
+
+/* ===================== 月次表 ===================== */
+function thisMonth(){ const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}`; }
+function fillStaffSelects(){
+  const opts=db.staff.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
+  const rs=$('repStaff'), cs=$('recStaff'), as=$('addStaff');
+  const keepR=rs.value, keepC=cs.value;
+  rs.innerHTML='<option value="all">全員</option>'+opts;
+  cs.innerHTML='<option value="all">全員</option>'+opts;
+  as.innerHTML=opts;
+  if([...rs.options].some(o=>o.value===keepR)) rs.value=keepR;
+  if([...cs.options].some(o=>o.value===keepC)) cs.value=keepC;
+  if(!$('repMonth').value) $('repMonth').value=thisMonth();
+  if(!$('recMonth').value) $('recMonth').value=thisMonth();
+  if(!$('addTime').value){ const d=new Date(); $('addTime').value=`${dkey(d)}T${hm(d)}`; }
+}
+function selectedStaff(){
+  const v=$('repStaff').value; return v==='all'?db.staff:db.staff.filter(s=>s.id===v);
+}
+function renderReport(){
+  const ym=$('repMonth').value; const box=$('repView');
+  if(!ym){ box.innerHTML=''; return; }
+  if(!db.staff.length){ box.innerHTML='<div class="card muted">スタッフが登録されていません</div>'; return; }
+  box.innerHTML=selectedStaff().map(s=>{
+    const d=monthData(s.id,ym);
+    const rows=d.rows.map(r=>`<tr class="${r.dow===0?'sun':r.dow===6?'sat':''}">
+      <td>${r.day}</td><td>${DOW[r.dow]}</td><td>${r.firstIn||''}</td><td>${r.lastOut||''}</td>
+      <td>${r.count?fmtMin(r.reg):''}</td><td>${r.count?fmtMin(r.ot):''}</td><td class="l">${esc(r.notes.join('、'))}</td></tr>`).join('');
+    return `<div class="card"><div class="sheetTitle"><h3>${esc(s.name)}　${d.Y}年${d.M}月</h3>
+      <span class="muted">出勤 ${d.tot.days}日 ／ 勤務 ${fmtMin(d.tot.reg)} ／ 残業 ${fmtMin(d.tot.ot)}</span></div>
+      <div class="scroll"><table class="t"><tr><th>日</th><th>曜</th><th>出勤</th><th>退勤</th><th>勤務時間</th><th>残業時間</th><th>備考</th></tr>${rows}
+      <tr class="tot"><td colspan="4">合計（出勤 ${d.tot.days}日）</td><td>${fmtMin(d.tot.reg)}</td><td>${fmtMin(d.tot.ot)}</td><td></td></tr></table></div></div>`;
+  }).join('');
+}
+$('repMonth').onchange=renderReport; $('repStaff').onchange=renderReport;
+
+/* ===================== PDF（外部ライブラリなし） ===================== */
+function drawSheet(st,d){
+  const W=1240,H=1754,c=document.createElement('canvas'); c.width=W; c.height=H;
+  const g=c.getContext('2d'); const F='"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif';
+  g.fillStyle='#fff'; g.fillRect(0,0,W,H); g.textBaseline='middle'; g.fillStyle='#111';
+  g.textAlign='left'; g.font=`bold 46px ${F}`; g.fillText(`勤務表　${d.Y}年${d.M}月`,70,100);
+  g.font=`28px ${F}`; g.fillStyle='#444'; g.fillText(db.settings.clinic||'',70,158);
+  g.textAlign='right'; g.fillStyle='#111'; g.font=`bold 34px ${F}`; g.fillText(`氏名：${st.name}`,W-70,150);
+  const cols=[['日',80],['曜',70],['出勤',150],['退勤',150],['勤務時間',170],['残業時間',170],['備考',310]];
+  const x0=70, y0=210, hh=54, rh=42;
+  const xs=[x0]; cols.forEach(cc=>xs.push(xs[xs.length-1]+cc[1]));
+  const totalW=xs[xs.length-1]-x0;
+  g.strokeStyle='#888'; g.lineWidth=1.5;
+  // ヘッダー
+  g.fillStyle='#dfeced'; g.fillRect(x0,y0,totalW,hh);
+  g.fillStyle='#111'; g.textAlign='center'; g.font=`bold 24px ${F}`;
+  cols.forEach((cc,i)=>g.fillText(cc[0],xs[i]+cc[1]/2,y0+hh/2));
+  // 行
+  d.rows.forEach((r,i)=>{
+    const y=y0+hh+i*rh;
+    if(r.dow===0){ g.fillStyle='#ffecec'; g.fillRect(x0,y,totalW,rh); }
+    else if(r.dow===6){ g.fillStyle='#eaf2ff'; g.fillRect(x0,y,totalW,rh); }
+    g.fillStyle='#111'; g.font=`23px ${F}`; g.textAlign='center';
+    const cells=[String(r.day),DOW[r.dow],r.firstIn,r.lastOut,r.count?fmtMin(r.reg):'',r.count?fmtMin(r.ot):''];
+    cells.forEach((t,k)=>g.fillText(t,xs[k]+cols[k][1]/2,y+rh/2));
+    g.font=`18px ${F}`; g.textAlign='left'; g.fillText(r.notes.join('、'),xs[6]+8,y+rh/2);
+  });
+  // 合計行
+  const ty=y0+hh+d.rows.length*rh, th=56;
+  g.fillStyle='#f0f4f5'; g.fillRect(x0,ty,totalW,th);
+  g.fillStyle='#111'; g.font=`bold 25px ${F}`; g.textAlign='center';
+  g.fillText(`合計（出勤 ${d.tot.days}日）`,(xs[0]+xs[4])/2,ty+th/2);
+  g.fillText(fmtMin(d.tot.reg),(xs[4]+xs[5])/2,ty+th/2);
+  g.fillText(fmtMin(d.tot.ot),(xs[5]+xs[6])/2,ty+th/2);
+  // 罫線
+  const yEnd=ty+th;
+  g.beginPath();
+  for(let i=0;i<=d.rows.length+2;i++){ const y=i===0?y0:i===1?y0+hh:(i<=d.rows.length+1?y0+hh+(i-1)*rh:yEnd); g.moveTo(x0,y); g.lineTo(x0+totalW,y); }
+  xs.forEach((x,i)=>{ if(i===0||i===xs.length-1){ g.moveTo(x,y0); g.lineTo(x,yEnd);} else { g.moveTo(x,y0); g.lineTo(x,i>=4&&i<=6?yEnd:ty); } });
+  g.stroke();
+  g.fillStyle='#555'; g.font=`19px ${F}`; g.textAlign='left';
+  g.fillText('所定時間：9:00〜13:00 / 14:30〜18:30　18:30より後は残業　分未満は切り捨て',x0,yEnd+44);
+  g.fillText(`出力日：${dkey(new Date())}`,x0,yEnd+76);
+  return c;
+}
+function buildPdf(pages){
+  const enc=new TextEncoder(), chunks=[], offs=[]; let pos=0;
+  const put=x=>{ const b=typeof x==='string'?enc.encode(x):x; chunks.push(b); pos+=b.length; };
+  const n=pages.length, total=2+n*3;
+  put('%PDF-1.4\n');
+  offs[1]=pos; put('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  offs[2]=pos; put(`2 0 obj\n<< /Type /Pages /Kids [${pages.map((_,i)=>`${3+i*3} 0 R`).join(' ')}] /Count ${n} >>\nendobj\n`);
+  pages.forEach((p,i)=>{
+    const po=3+i*3, co=po+1, io=po+2, content='q 595.28 0 0 841.89 0 0 cm /Im0 Do Q';
+    offs[po]=pos; put(`${po} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents ${co} 0 R /Resources << /XObject << /Im0 ${io} 0 R >> >> >>\nendobj\n`);
+    offs[co]=pos; put(`${co} 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`);
+    offs[io]=pos; put(`${io} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpg.length} >>\nstream\n`);
+    put(p.jpg); put('\nendstream\nendobj\n');
+  });
+  const xr=pos; let x=`xref\n0 ${total+1}\n0000000000 65535 f \n`;
+  for(let i=1;i<=total;i++) x+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
+  put(x); put(`trailer\n<< /Size ${total+1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`);
+  return new Blob(chunks,{type:'application/pdf'});
+}
+function download(blob,name){
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+$('repPdf').onclick=()=>{
+  const ym=$('repMonth').value; if(!ym){ toast('月を選んでください'); return; }
+  const list=selectedStaff(); if(!list.length){ toast('スタッフがいません'); return; }
+  const pages=list.map(s=>{
+    const c=drawSheet(s,monthData(s.id,ym));
+    const b64=c.toDataURL('image/jpeg',0.92).split(',')[1], bin=atob(b64), arr=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+    return {jpg:arr,w:c.width,h:c.height};
+  });
+  const who=list.length===1?list[0].name:'全員';
+  download(buildPdf(pages),`勤務表_${ym}_${who}.pdf`);
+  toast('PDFを保存しました（ダウンロードフォルダ）');
+};
+
+/* ===================== 記録の確認・修正 ===================== */
+function renderRecords(){
+  const ym=$('recMonth').value, sid=$('recStaff').value, t=$('recTable');
+  if(!ym){ t.innerHTML=''; return; }
+  const [Y,M]=ym.split('-').map(Number);
+  const rs=db.records.filter(r=>{
+    const d=new Date(r.ts); return d.getFullYear()===Y && d.getMonth()+1===M && (sid==='all'||r.staffId===sid);
+  }).sort((a,b)=>a.ts-b.ts);
+  t.innerHTML='<tr><th>日時</th><th>スタッフ</th><th>区分</th><th>備考</th><th></th></tr>'+
+    (rs.length?rs.map(r=>{
+      const d=new Date(r.ts), st=db.staff.find(s=>s.id===r.staffId);
+      return `<tr><td>${dkey(d)}(${DOW[d.getDay()]}) ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}</td><td>${st?esc(st.name):'(削除済み)'}</td>
+      <td><span class="pill ${r.type}">${r.type==='in'?'出勤':'退勤'}</span></td><td>${r.manual?'手入力':''}</td>
+      <td><button class="btn danger sm" data-id="${r.id}">削除</button></td></tr>`;}).join(''):'<tr><td colspan="5" class="muted">記録がありません</td></tr>');
+}
+$('recMonth').onchange=renderRecords; $('recStaff').onchange=renderRecords;
+$('recTable').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  if(!confirm('この記録を削除しますか？')) return;
+  db.records=db.records.filter(r=>r.id!==b.dataset.id); saveDb(); renderRecords(); toast('削除しました');
+});
+$('addBtn').onclick=()=>{
+  const sid=$('addStaff').value, tv=$('addTime').value;
+  if(!sid||!tv){ toast('スタッフと日時を入力してください'); return; }
+  const ts=new Date(tv).getTime(); if(isNaN(ts)){ toast('日時が正しくありません'); return; }
+  db.records.push({id:uid(),staffId:sid,ts,type:$('addType').value,manual:true});
+  saveDb(); const d=new Date(ts); $('recMonth').value=`${d.getFullYear()}-${pad(d.getMonth()+1)}`;
+  renderRecords(); toast('追加しました');
+};
+
+/* ===================== 設定・バックアップ ===================== */
+function loadSettingsUi(){
+  $('setClinic').value=db.settings.clinic; $('setCool').value=db.settings.cooldown; $('setThr').value=String(db.settings.threshold);
+}
+$('setClinic').onchange=()=>{ db.settings.clinic=$('setClinic').value.trim()||'歯科医院'; saveDb(); toast('保存しました'); };
+$('setCool').onchange=()=>{ db.settings.cooldown=Math.min(60,Math.max(1,Number($('setCool').value)||3)); $('setCool').value=db.settings.cooldown; saveDb(); toast('保存しました'); };
+$('setThr').onchange=()=>{ db.settings.threshold=Number($('setThr').value); saveDb(); toast('保存しました'); };
+$('bkExport').onclick=()=>{
+  download(new Blob([JSON.stringify(db)],{type:'application/json'}),`タイムカード_バックアップ_${dkey(new Date())}.json`);
+};
+$('bkImport').onclick=()=>$('bkFile').click();
+$('bkFile').onchange=e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    try{
+      const j=JSON.parse(rd.result);
+      if(!Array.isArray(j.staff)||!Array.isArray(j.records)) throw new Error('形式が違います');
+      if(!confirm('今のデータをこのバックアップで置き換えます。よろしいですか？')) return;
+      db=Object.assign({staff:[],records:[],settings:{}},j);
+      db.settings=Object.assign({clinic:'歯科医院',cooldown:3,threshold:0.5},db.settings);
+      saveDb(); loadSettingsUi(); toast('読み込みました');
+    }catch(err){ toast('読み込めませんでした：'+err.message); }
+  };
+  rd.readAsText(f); e.target.value='';
+};
+$('bkWipe').onclick=()=>{
+  if(!confirm('スタッフ・顔データ・打刻記録をすべて削除します。元に戻せません。よろしいですか？')) return;
+  if(!confirm('本当に削除しますか？')) return;
+  db={staff:[],records:[],settings:db.settings}; saveDb(); toast('削除しました');
+};
+
+/* ===================== 起動 ===================== */
+window.addEventListener('beforeunload',stopCam);
+showTab(db.staff.length?'punch':'register');
+initModels().catch(()=>{});
+</script>
+</body>
+</html>
